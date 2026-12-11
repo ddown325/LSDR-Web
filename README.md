@@ -66,7 +66,7 @@ If you fork it and want your own copy live:
 ## How it is built
 
 No engine, no libraries, no asset pipeline — just ES modules and a
-`Uint32Array` framebuffer. ~4,000 lines across 34 files:
+`Uint32Array` framebuffer. ~4,000 lines across 38 game files:
 
 | Layer | Files | What it does |
 |---|---|---|

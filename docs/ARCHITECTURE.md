@@ -2,7 +2,7 @@
 
 A dependency-free ES-module game. No bundler, no engine, no asset files.
 The only runtime requirement is a browser that ships ES modules and WebAudio.
-Everything below lives in `js/` (~4,000 lines, 34 files); the DOM side is
+Everything below lives in `js/` — 34 JS modules, ~3,500 lines; the DOM side is
 three CSS files and one `index.html`.
 
 ```
