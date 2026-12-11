@@ -2,7 +2,7 @@
 
 A dependency-free ES-module game. No bundler, no engine, no asset files.
 The only runtime requirement is a browser that ships ES modules and WebAudio.
-Everything below lives in `js/` — 34 JS modules, ~3,500 lines; the DOM side is
+Everything below lives in `js/` — 34 JS modules, ~4,100 lines; the DOM side is
 three CSS files and one `index.html`.
 
 ```
@@ -29,28 +29,36 @@ index.html
 | module | role |
 |---|---|
 | `render/palettes.js` | 4 palettes (normal/kanji/downer/upper) with sky/fog/base/musicRoot colors; `setForDay(day)` picks today's set, `greyify` for grey days |
-| `render/textures.js` | 17 texture generators → 64×64 `Uint32Array` (gravel, tiles, grass, sand, water, tatami, paperwall, …), rebuilt per palette via `buildTextures(palette, seed)` |
+| `render/textures.js` | 20 texture generators → 64×64 `Uint32Array` (gravel, tiles, grass, sand, water, tatami, paperwall, thatch, path, bark, …), each with weathering passes (drips, cracks, moss, knots), rebuilt per palette via `buildTextures(palette, seed)` |
 | `render/sprites.js` | 13 sprite generators (walker, shadow, lantern, glow, tree, cherry, palm, koi, deer, face, hills, island, boat); packed color 0 = transparent |
 | `render/clip.js` | Sutherland–Hodgman near-plane polygon clip |
 | `render/raster.js` | triangle rasterizer: reads **screen** coords `p.sx/p.sy`, affine texture mapping (the PS1 wobble), z-order per polygon |
-| `render/renderer.js` | camera-space transform → clip → project → back-face cull (shoelace) → painter's sort → raster. Sky, fog, `zone.spaceFill` void fill, animated-water depth bias `+0.45` |
+| `render/renderer.js` | camera-space transform → **distance-adaptive subdivision** → clip → project → back-face cull (shoelace) → off-screen reject → painter's sort → raster. Sky, fog, `zone.spaceFill` void fill, `zone.skyColors` override (void = deep space), animated-water depth bias `+0.45`. All per-frame scratch comes from object pools — zero steady-state allocation |
 
-One frame, step by step: clear → draw sky gradient → collect meshes +
-billboards → transform all vertices to camera space → clip near plane →
-project to 320×240 → cull back-faces → sort by average depth → rasterize
-with affine mapping → present `Uint32Array` via `ImageData`.
+One frame, step by step: clear → draw sky gradient (zone may override the
+colors) → collect meshes + billboards → transform vertices to camera space →
+**subdivide any quad whose `edge / (0.3 × depth)` is large into a grid of
+subquads, in camera space, this frame only** → clip near plane → project to
+320×240 → cull back-faces → sort by average depth → rasterize with affine
+mapping → present `Uint32Array` via `ImageData`.
+
+The adaptive subdivision is the v1.1 fix for texture warp: affine swim is
+proportional to a triangle's screen size, so subquads that never get big on
+screen never visibly warp — near walls stay solid, distant ground stays a
+single quad. Billboards are always split 2×2 so sprite triangles don't crease
+along their diagonal.
 
 ### world — the dream
 
 | module | role |
 |---|---|
-| `world/mesh.js` | `MeshBuilder` (quads with auto-flip + lighting, boxes) and `buildGround` (tiled ground patches) |
+| `world/mesh.js` | `MeshBuilder`: quads (auto-flip + flat lighting), boxes, **triangles, pyramids, gabled roofs, n-sided cylinders, fences, stairs**; `buildGround` for tiled ground patches |
 | `world/zones.js` | the 6 zones: name, graph contribution `area: [dyn, up]`, footstep sound, generator, and the **link weight table** to other zones |
-| `world/gen/common.js` | shared helpers: `baseZone`, `makeSky`, `addCollider`, `addLink`, `buildWell`, `buildDoor`, `buildArch`, `addLantern` |
+| `world/gen/common.js` | shared builders: `baseZone`, `makeSky`, colliders/links/platforms, **torii gates** (`buildArch`), **kasuga stone lanterns**, the **octagonal well**, framed doors, fences, **arched bridges** (with platforms), the **tea pavilion**, monoliths |
 | `world/gen/*.js` | village / field / corridors / void / garden / shore generators — each builds geometry, links, entities, colliders from `(palette, textures, rng)` |
 | `world/collisions.js` | circle-vs-AABB with two relaxation passes; `pointBlocked` for link/entity triggers |
 | `world/entities.js` | walkers wander, **shadows chase** (contact = forced wake), deer flee, koi circle, faces hover; `entitiesToBillboards` feeds the renderer |
-| `world/dream.js` | one session: timer (authentic = random 60–360 s), link handling (50% texture-set switch), collects graph contributions, wake → `computePoint` + journal line; floating >4 s teleports you back to spawn |
+| `world/dream.js` | one session: timer (authentic = random 60–360 s), link handling (50% texture-set switch), collects graph contributions, wake → `computePoint` + journal line; drifting in the **void** (`zone.void`) for >4 s teleports you back to spawn |
 
 ### player, audio, meta, ui
 
@@ -93,7 +101,7 @@ stable within a texture set but visibly changes when the set switches.
 `scripts/test_game.mjs` — renders all 6 zones × 5 days with PNG dumps,
 checks back-face culling, painter's order, near clipping and transparent
 sprites, and runs a complete headless dream (walk → link → wake → save
-→ journal). Typical cost: ~1 ms per rendered frame.
+→ journal). Typical cost: ~3 ms per rendered frame.
 
 ## Legal
 

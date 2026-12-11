@@ -4,6 +4,11 @@
  * palette at dream time. No image files exist anywhere in this project.
  * Pixels are packed as 0xAABBGGRR (little-endian ABGR) to match the
  * renderer's framebuffer view directly.
+ *
+ * v1.1: every generator got a depth pass — per-brick shading, weathering
+ * drips, moss in the cracks, knots and nails in the wood, wear on the
+ * tatami — plus three new textures: thatch, path (stepping stones)
+ * and bark.
  */
 
 import { Rng } from '../core/rng.js';
@@ -53,17 +58,62 @@ function shade(c, f) {
   return [c[0] * f, c[1] * f, c[2] * f];
 }
 
+/* v1.1 helpers ---------------------------------------------------------- */
+
+/** vertical weathering drip from (x, y) downward */
+function drip(t, x, y, c, rng, len = 30) {
+  let xx = x;
+  for (let i = 0; i < len; i++) {
+    pxc(t, xx, y + i, c, 4, rng);
+    if (rng.chance(0.2)) xx += rng.int(3) - 1;
+    if (rng.chance(0.1)) break;
+  }
+}
+
+/** random-walk crack line */
+function crack(t, x, y, c, rng, len = 26) {
+  let xx = x;
+  let yy = y;
+  for (let i = 0; i < len; i++) {
+    pxc(t, xx, yy, c, 3, rng);
+    xx += rng.int(3) - 1;
+    yy += rng.chance(0.7) ? 1 : 0;
+    if (xx < 0) xx = 0;
+    if (xx > 63) xx = 63;
+  }
+}
+
+/** soft mossy patch (green-tinted from the palette grass) */
+function moss(t, cx, cy, r, p, rng) {
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r * r) continue;
+      if (rng.next() > 1 - d2 / (r * r)) continue; // denser at edges
+      const tint = 0.55 + rng.next() * 0.3;
+      pxc(t, x, y, [p.grass[0] * tint, p.grass[1] * tint, p.grass[2] * tint], 6, rng);
+    }
+  }
+}
+
 /* ------------------------------------------------------------- generators */
 
 function texGravel(p, rng) {
   const t = mk();
-  fillNoise(t, p.ground, 16, rng);
-  for (let i = 0; i < 26; i++) {
+  fillNoise(t, shade(p.ground, 0.82), 8, rng);
+  // stones of graded sizes, larger ones get a top-lit highlight
+  for (let i = 0; i < 34; i++) {
     const x = rng.int(T);
     const y = rng.int(T);
-    const r = 2 + rng.int(3);
-    disc(t, x, y, r, shade(p.ground, rng.range(0.7, 1.2)), 4, rng);
+    const r = 1 + rng.int(3);
+    const f = rng.range(0.75, 1.18);
+    disc(t, x, y, r, shade(p.ground, f), 3, rng);
+    px(t, x, y - r + 1, p.ground[0] * (f + 0.25), p.ground[1] * (f + 0.25), p.ground[2] * (f + 0.25));
   }
+  // dark gaps between stones
+  for (let i = 0; i < 20; i++) pxc(t, rng.int(T), rng.int(T), shade(p.deep, 0.9), 4, rng);
   return t;
 }
 
@@ -92,6 +142,11 @@ function texTiles(p, rng) {
       }
     }
   }
+  // v1.1: a couple of cracked tiles and a stain
+  for (let i = 0; i < 2; i++) {
+    crack(t, rng.int(T), rng.int(T), shade(p.deep, 1.1), rng, 18);
+  }
+  moss(t, rng.int(T), rng.int(T), 4, p, rng);
   return t;
 }
 
@@ -104,6 +159,16 @@ function texGrass(p, rng) {
     const l = 1 + rng.int(4);
     const f = rng.range(0.7, 1.25);
     for (let k = 0; k < l; k++) pxc(t, x, y + k, shade(p.grass, f), 0, rng);
+  }
+  // v1.1: darker patches and lighter tufts for a mown-meadow feel
+  for (let i = 0; i < 4; i++) {
+    disc(t, rng.int(T), rng.int(T), rng.int(4) + 3, shade(p.grass, 0.82), 7, rng);
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rng.int(T);
+    const y = rng.int(T);
+    pxc(t, x, y, shade(p.grass, 1.3), 3, rng);
+    pxc(t, x, y - 1, shade(p.grass, 1.22), 3, rng);
   }
   for (let i = 0; i < 5; i++) {
     disc(t, rng.int(T), rng.int(T), 1, p.accent, 0, rng);
@@ -120,7 +185,14 @@ function texSand(p, rng) {
       if ((x + Math.floor(w)) % 24 < 3) pxc(t, x, y, shade(p.sand, 0.92), 3, rng);
     }
   }
+  // v1.1: finer ripple shimmer + scattered shell specks
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      if ((x * 5 + y * 3) % 97 < 2) pxc(t, x, y, shade(p.sand, 1.12), 2, rng);
+    }
+  }
   for (let i = 0; i < 60; i++) pxc(t, rng.int(T), rng.int(T), shade(p.sand, 1.06), 0, rng);
+  for (let i = 0; i < 8; i++) pxc(t, rng.int(T), rng.int(T), shade(p.pale, 0.9), 2, rng);
   return t;
 }
 
@@ -135,7 +207,9 @@ function texWater(p, rng) {
       else if (b < -1.1) pxc(t, x, y, shade(p.water, 0.86), 4, rng);
     }
   }
+  // v1.1: surface glints
   for (let i = 0; i < 14; i++) disc(t, rng.int(T), rng.int(T), 1, shade(p.water, 1.5), 0, rng);
+  for (let i = 0; i < 30; i++) pxc(t, rng.int(T), rng.int(T), shade(p.water, 1.35), 3, rng);
   return t;
 }
 
@@ -156,6 +230,14 @@ function texTatami(p, rng) {
   rect(t, 62, 0, 2, 64, edge, 0, rng);
   rect(t, 0, 0, 64, 2, edge, 0, rng);
   rect(t, 0, 62, 64, 2, edge, 0, rng);
+  // v1.1: wear patches where feet crossed for years
+  for (let i = 0; i < 3; i++) {
+    const wx = rng.int(48) + 8;
+    const wy = rng.int(48) + 8;
+    for (let k = 0; k < 40; k++) {
+      pxc(t, wx + rng.int(6) - 3, wy + rng.int(6) - 3, shade(p.grass, 1.12), 8, rng);
+    }
+  }
   return t;
 }
 
@@ -168,12 +250,26 @@ function texPaperwall(p, rng) {
   rect(t, 0, 52, 64, 2, frame, 3, rng);
   rect(t, 0, 0, 64, 3, frame, 3, rng);
   rect(t, 0, 61, 64, 3, frame, 3, rng);
+  // v1.1: panel shading + one patched tear
+  for (let x = 2; x < T - 2; x += 16) {
+    for (let y = 12; y < 52; y++) {
+      if ((x / 16 + y / 32) % 2 === 0) pxc(t, x + 4, y, shade(p.pale, 0.94), 2, rng);
+    }
+  }
+  const tx = 20 + rng.int(24);
+  const ty = 20 + rng.int(16);
+  rect(t, tx, ty, 5, 3, shade(p.pale, 0.85), 3, rng);
+  drip(t, tx + 2, ty + 3, shade(p.pale, 0.8), rng, 6);
   return t;
 }
 
 function texPlaster(p, rng) {
   const t = mk();
   fillNoise(t, p.wall, 9, rng);
+  // v1.1: mottled tone patches before the old drip
+  for (let i = 0; i < 6; i++) {
+    disc(t, rng.int(T), rng.int(T), 3 + rng.int(5), shade(p.wall, rng.range(0.92, 1.06)), 5, rng);
+  }
   let x = rng.int(T);
   let y = 0;
   while (y < T) {
@@ -181,6 +277,10 @@ function texPlaster(p, rng) {
     y += 1;
     x += rng.int(3) - 1;
     if (rng.chance(0.05)) break;
+  }
+  // weathering streaks under the roofline
+  for (let i = 0; i < 3; i++) {
+    drip(t, rng.int(T), rng.int(6), shade(p.wall, 0.88), rng, 20 + rng.int(20));
   }
   return t;
 }
@@ -196,14 +296,19 @@ function texBrick(p, rng) {
     hline(t, 0, 63, y0, mortar);
     const off = (r % 2) * 16;
     for (let bx = -off; bx < T; bx += 32) {
+      const bright = rng.range(0.55, 0.95);
       for (let yy = y0 + 1; yy < y0 + rowH - 1; yy++) {
         for (let xx = Math.max(0, bx); xx < Math.min(T, bx + 30); xx++) {
-          pxc(t, xx, yy, shade(p.accent, rng.range(0.55, 0.95)), 8, rng);
+          // v1.1: each brick is brightest at its top edge
+          const grad = 1 + 0.18 * (1 - (yy - y0) / rowH);
+          pxc(t, xx, yy, shade(p.accent, bright * grad), 8, rng);
         }
         px(t, Math.max(0, bx + 30), yy, mortar[0], mortar[1], mortar[2]);
       }
     }
   }
+  // v1.1: moss at the base rows
+  for (let i = 0; i < 3; i++) moss(t, rng.int(T), 56 + rng.int(8), 3, p, rng);
   return t;
 }
 
@@ -220,6 +325,15 @@ function texPlanks(p, rng) {
       }
       px(t, px0 + pw - 1, y, p.deep[0], p.deep[1], p.deep[2]);
     }
+    // v1.1: knots and nails
+    if (rng.chance(0.5)) {
+      const kx = px0 + 2 + rng.int(4);
+      const ky = rng.int(56) + 4;
+      disc(t, kx, ky, 1, shade(p.wood, 0.55), 2, rng);
+      disc(t, kx, ky - 2, 1, shade(p.wood, 0.7), 2, rng);
+    }
+    px(t, px0 + 1, 4, p.deep[0] * 0.8, p.deep[1] * 0.8, p.deep[2] * 0.8);
+    px(t, px0 + 1, 60, p.deep[0] * 0.8, p.deep[1] * 0.8, p.deep[2] * 0.8);
   }
   return t;
 }
@@ -234,12 +348,17 @@ function texStone(p, rng) {
       const f = rng.range(0.85, 1.15);
       for (let yy = 1; yy < 15; yy++) {
         for (let xx = 1; xx < 15; xx++) {
-          pxc(t, (bx + xx) & 63, y + yy, shade(shade(p.wall, 0.95), f), 7, rng);
+          // v1.1: bevelled top edge per stone
+          const bev = yy === 1 || xx === 1 ? 1.12 : 1;
+          pxc(t, (bx + xx) & 63, y + yy, shade(shade(p.wall, 0.95), f * bev), 7, rng);
         }
       }
     }
     hline(t, 0, 63, y, shade(p.deep, 1.1));
   }
+  // v1.1: cracks + moss in the joints
+  for (let i = 0; i < 3; i++) crack(t, rng.int(T), rng.int(T), shade(p.deep, 1.3), rng, 14);
+  for (let i = 0; i < 5; i++) moss(t, rng.int(T), 15 * (1 + rng.int(3)), 2, p, rng);
   return t;
 }
 
@@ -256,6 +375,13 @@ function texRoof(p, rng) {
       if (inRow === 7) pxc(t, x, y, shade(p.wood, f * 0.55), 0, rng);
     }
   }
+  // v1.1: rounded tile highlights + lichen
+  for (let y = 1; y < T; y += 8) {
+    for (let x = 3; x < T; x += 16) {
+      for (let k = 0; k < 3; k++) pxc(t, x + rng.int(8), y, shade(p.wood, 1.25), 3, rng);
+    }
+  }
+  moss(t, rng.int(T), rng.int(T), 3, p, rng);
   return t;
 }
 
@@ -268,8 +394,14 @@ function texDoor(p, rng) {
   rect(t, 60, 0, 4, 64, frame, 0, rng);
   rect(t, 0, 0, 64, 4, frame, 0, rng);
   rect(t, 0, 60, 64, 4, frame, 0, rng);
+  // v1.1: inset panels
+  rect(t, 8, 10, 22, 44, shade(p.wood, 0.72), 3, rng);
+  rect(t, 34, 10, 22, 44, shade(p.wood, 0.72), 3, rng);
+  rect(t, 9, 11, 20, 42, shade(p.wood, 1.02), 4, rng);
+  rect(t, 35, 11, 20, 42, shade(p.wood, 1.02), 4, rng);
   disc(t, 52, 34, 2, p.pale, 0, rng);
   disc(t, 12, 34, 2, p.pale, 0, rng);
+  px(t, 52, 30, p.deep[0], p.deep[1], p.deep[2]);
   return t;
 }
 
@@ -351,7 +483,6 @@ function texWaves(p, rng) {
     const off = (row % 2) * 8;
     for (let col = 0; col < 4; col++) {
       const cx = off + col * 16;
-      const cy = yBase + 14;
       for (let dx = -8; dx <= 7; dx++) {
         for (let dy = -13; dy <= 1; dy++) {
           const dd = dx * dx / 64 + dy * dy / 169;
@@ -360,6 +491,76 @@ function texWaves(p, rng) {
       }
     }
   }
+  // v1.1: bright foam caps
+  for (let i = 0; i < 40; i++) pxc(t, rng.int(T), rng.int(T), shade(p.pale, 1), 6, rng);
+  return t;
+}
+
+/* ------------------------------------------------------------ new in v1.1 */
+
+function texThatch(p, rng) {
+  // layered straw rows: horizontal bundles with hanging strands
+  const t = mk();
+  fillNoise(t, shade(p.wood, 1.25), 7, rng);
+  for (let y = 0; y < T; y += 10) {
+    const f = 0.85 + rng.range(0, 0.3);
+    rect(t, 0, y, 64, 8, shade(p.wood, 1.25 * f), 6, rng);
+    hline(t, 0, 63, y, shade(p.wood, 0.75));
+    // strands hanging below the binding line
+    for (let x = 0; x < 64; x += 2) {
+      const l = 2 + rng.int(5);
+      for (let k = 0; k < l; k++) {
+        pxc(t, x + (k > 2 ? rng.int(2) - 1 : 0), y + 8 + k, shade(p.wood, f * rng.range(0.9, 1.3)), 3, rng);
+      }
+    }
+    // horizontal binding stick every other row
+    if ((y / 10) % 2 === 0) rect(t, 0, y + 3, 64, 2, shade(p.wood, 0.6), 2, rng);
+  }
+  return t;
+}
+
+function texPath(p, rng) {
+  // stepping stones on gravel: the village and field paths. Stones stay
+  // close to the gravel tone — high contrast here shimmers into moire
+  // when the lane is viewed end-on at 240p.
+  const t = mk();
+  t.set(texGravel(p, rng));
+  for (let y = 0; y < T; y += 16) {
+    const off = (y / 16) % 2 === 0 ? 0 : 12;
+    for (let x = 0; x < T; x += 24) {
+      const cx = x + off + 10;
+      const cy = y + 8;
+      const r = 6 + rng.int(2);
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= r * r) {
+            // gently top-lit round stone
+            const grad = 1.1 - (dy / r) * 0.2;
+            pxc(t, cx + dx, cy + dy, shade(p.ground, 1.05 * grad), 5, rng);
+          }
+        }
+      }
+    }
+  }
+  return t;
+}
+
+function texBark(p, rng) {
+  // vertical ridged bark for tree trunks
+  const t = mk();
+  fillNoise(t, shade(p.wood, 0.8), 6, rng);
+  for (let x = 0; x < T; x += 6) {
+    const w = 2 + rng.int(3);
+    for (let y = 0; y < T; y++) {
+      const sway = Math.round(Math.sin((y / 64) * Math.PI * 2 + x) * 1.5);
+      for (let k = 0; k < w; k++) {
+        pxc(t, x + k + sway, y, shade(p.wood, k === 0 ? 0.55 : 1.05), 4, rng);
+      }
+    }
+  }
+  // a dead knot
+  disc(t, 20 + rng.int(20), 20 + rng.int(20), 2, shade(p.wood, 0.5), 2, rng);
   return t;
 }
 
@@ -369,6 +570,7 @@ export const TEXTURE_NAMES = [
   'gravel', 'tiles', 'grass', 'sand', 'water', 'tatami',
   'paperwall', 'plaster', 'brick', 'planks', 'stone', 'roof',
   'door', 'glyphs', 'eyes', 'checks', 'waves',
+  'thatch', 'path', 'bark',
 ];
 
 const GENERATORS = {
@@ -389,6 +591,9 @@ const GENERATORS = {
   eyes: texEyes,
   checks: texChecks,
   waves: texWaves,
+  thatch: texThatch,
+  path: texPath,
+  bark: texBark,
 };
 
 /** Build the full texture set for one palette (one texture set, one day style). */

@@ -122,12 +122,19 @@ function sprGlow(p, rng) {
 
 function sprTree(p, rng) {
   const t = mk();
-  fillRect(t, 29, 38, 6, 26, p.wood, 6, rng);
+  // trunk with shaded side (bark tones)
+  fillRect(t, 29, 36, 6, 28, p.wood, 6, rng);
+  fillRect(t, 29, 36, 2, 28, shade(p.wood, 0.7), 4, rng);
   const leaf = shade(p.grass, 0.85);
-  fillDisc(t, 32, 24, 15, leaf, 8, rng);
+  const leafHi = shade(p.grass, 1.12);
+  // canopy: big mass, side lobes, top highlight clusters
+  fillDisc(t, 32, 23, 15, leaf, 8, rng);
   fillDisc(t, 18, 30, 10, leaf, 8, rng);
   fillDisc(t, 46, 30, 10, leaf, 8, rng);
-  for (let i = 0; i < 26; i++) put(t, rng.int(S), 30 + rng.int(34), shade(leaf, 0.7), 0, rng);
+  fillDisc(t, 32, 18, 9, leafHi, 7, rng);
+  fillDisc(t, 22, 22, 5, leafHi, 6, rng);
+  fillDisc(t, 42, 24, 5, leafHi, 6, rng);
+  for (let i = 0; i < 30; i++) put(t, rng.int(S), 30 + rng.int(34), shade(leaf, 0.7), 0, rng);
   return t;
 }
 
@@ -145,14 +152,27 @@ function sprCherry(p, rng) {
 function sprPalm(p, rng) {
   const t = mk();
   const leaf = shade(p.grass, 0.95);
-  line(t, 34, 62, 28, 16, p.wood, 4, 5, rng);
-  for (let a = 0; a < 6; a++) {
-    const ang = (-Math.PI / 2) + (a - 2.5) * 0.5;
-    const x1 = 28 + Math.cos(ang) * 24;
-    const y1 = 16 + Math.sin(ang) * 12;
-    line(t, 28, 16, x1, y1, leaf, 3, 5, rng);
+  const leafHi = shade(p.grass, 1.18);
+  // curved trunk drawn as stacked jittered segments (widening at base)
+  let tx = 36;
+  for (let y = 62; y > 16; y -= 3) {
+    const bend = (62 - y) * 0.16;
+    const wdt = 2 + ((62 - y) / 46) * 3;
+    fillRect(t, 34 - bend - wdt / 2, y, wdt + 1, 4, p.wood, 5, rng);
+    fillRect(t, 34 - bend - wdt / 2, y, 1, 4, shade(p.wood, 0.7), 3, rng);
+    tx = 34 - bend;
   }
-  fillDisc(t, 28, 16, 3, shade(leaf, 1.2), 0, rng);
+  // fronds: drooping arcs, drawn as several strokes each
+  for (let a = 0; a < 7; a++) {
+    const ang = (-Math.PI / 2) + (a - 3) * 0.42;
+    const x1 = tx + Math.cos(ang) * 26;
+    const y1 = 15 + Math.sin(ang) * 14;
+    line(t, tx, 15, x1, y1, a % 2 ? leaf : leafHi, 3, 4, rng);
+    line(t, x1, y1, x1 + Math.cos(ang) * 6, y1 + 7, a % 2 ? leaf : leafHi, 2, 4, rng);
+  }
+  fillDisc(t, tx, 16, 3, shade(leaf, 1.25), 0, rng);
+  fillDisc(t, tx - 3, 19, 1.5, shade(p.wood, 0.8), 0, rng);
+  fillDisc(t, tx + 3, 19, 1.5, shade(p.wood, 0.8), 0, rng);
   return t;
 }
 
@@ -214,13 +234,22 @@ function sprHills(p, rng) {
 function sprIsland(p, rng) {
   const t = mk();
   fillEllipse(t, 32, 46, 22, 12, shade(p.sand, 0.95), 6, rng);
-  fillEllipse(t, 32, 42, 14, 9, shade(p.grass, 0.9), 7, rng);
-  line(t, 30, 38, 28, 18, p.wood, 2, 3, rng);
+  fillEllipse(t, 32, 42, 15, 9, shade(p.grass, 0.9), 7, rng);
+  fillEllipse(t, 32, 40, 9, 5, shade(p.grass, 1.08), 6, rng);
+  // two palm trees
+  line(t, 30, 40, 28, 20, p.wood, 2, 3, rng);
   for (let a = 0; a < 4; a++) {
     const ang = (-Math.PI / 2) + (a - 1.5) * 0.6;
-    line(t, 28, 18, 28 + Math.cos(ang) * 12, 18 + Math.sin(ang) * 5, shade(p.grass, 1), 2, 3, rng);
+    line(t, 28, 20, 28 + Math.cos(ang) * 12, 20 + Math.sin(ang) * 5, shade(p.grass, 1), 2, 3, rng);
   }
+  line(t, 38, 42, 40, 28, p.wood, 1, 3, rng);
+  for (let a = 0; a < 3; a++) {
+    const ang = (-Math.PI / 2) + (a - 1) * 0.7;
+    line(t, 40, 28, 40 + Math.cos(ang) * 9, 28 + Math.sin(ang) * 4, shade(p.grass, 1.05), 2, 3, rng);
+  }
+  // foam ring at the waterline
   hlineSpr(t, 8, 56, 58, shade(p.water, 1.3));
+  hlineSpr(t, 12, 52, 57, shade(p.pale, 1));
   return t;
 }
 
@@ -232,8 +261,11 @@ function sprBoat(p, rng) {
   const t = mk();
   const wood = shade(p.wood, 1.05);
   fillEllipse(t, 32, 44, 20, 9, wood, 5, rng);
-  fillRect(t, 30, 20, 4, 26, shade(p.wood, 0.8), 4, rng);
-  fillRect(t, 34, 26, 10, 3, shade(p.pale, 1), 3, rng);
+  fillEllipse(t, 32, 43, 17, 6, shade(p.wood, 0.62), 5, rng); // hollow interior
+  fillEllipse(t, 32, 47, 20, 6, shade(p.wood, 1.18), 5, rng); // gunwale highlight
+  fillRect(t, 30, 18, 4, 28, shade(p.wood, 0.75), 4, rng);
+  fillRect(t, 34, 24, 12, 3, shade(p.pale, 1), 3, rng);       // furled sail
+  fillRect(t, 28, 36, 8, 3, shade(p.wood, 0.9), 4, rng);      // bench
   return t;
 }
 

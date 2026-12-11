@@ -75,7 +75,8 @@ export class Player {
     }
     const targetY = ground + EYE;
     this.y += (targetY - this.y) * Math.min(1, dt * 7);
-    if (zone.platforms.length && !onPlatform) this.floatT += dt;
+    // drifting off into the void only matters in zones that have one
+    if (zone.void && !onPlatform) this.floatT += dt;
     else this.floatT = 0;
 
     return this.floatT;

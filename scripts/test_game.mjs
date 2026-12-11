@@ -294,7 +294,8 @@ console.log('test 4 OK — all 6 zones x 5 sample days generate & validate');
   assert(dream.zone && dream.style.texSet && dream.style.sprites, 'dream begin failed');
   const startZone = dream.zone.id;
 
-  // walk forward for a while
+  // walk forward for a while (may legitimately cross a link or two on
+  // the way — the village is denser in v1.1)
   for (let i = 0; i < 300; i++) dream.update(1 / 30);
   assert(dream.stats.distance > 5, `player did not walk (${dream.stats.distance})`);
 
@@ -304,7 +305,7 @@ console.log('test 4 OK — all 6 zones x 5 sample days generate & validate');
   dream.player.z = (link.z0 + link.z1) / 2;
   dream.update(1 / 30);
   assert(linkCount >= 1, 'link did not fire');
-  assert(dream.stats.links === 1, 'stats.links wrong');
+  assert(dream.stats.links >= 1, 'stats.links wrong');
 
   // time out the dream
   dream.timer = 0.01;

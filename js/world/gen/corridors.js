@@ -1,8 +1,9 @@
 /* LSDR-Web — "the corridors": a maze of paper-walled passages with a
- * tatami floor, a low ceiling, glowing lights, doors that go elsewhere. */
+ * tatami floor, dark beams across the ceiling, hanging scrolls, low
+ * tables with cushions, wall lanterns and doors that go elsewhere. */
 
 import { MeshBuilder, buildGround } from '../mesh.js';
-import { baseZone, makeSky, addCollider, addLink } from './common.js';
+import { baseZone, makeSky, addCollider, addLink, addLantern } from './common.js';
 
 const CELLS = 7;
 const CELL = 8;
@@ -30,6 +31,15 @@ export function genCorridors(rng) {
     }
   }
   zone.meshes.push(ceil.finish());
+
+  // dark structural beams across the ceiling every cell
+  const beams = new MeshBuilder('bark');
+  for (let i = 0; i <= CELLS; i++) {
+    const c = cellCenter(i) - CELL / 2;
+    beams.box(-H, 2.72, c - 0.2, H, 3, c + 0.2);
+    beams.box(c - 0.2, 2.72, -H, c + 0.2, 3, H);
+  }
+  zone.meshes.push(beams.finish());
 
   // outer walls
   const outer = new MeshBuilder(rng.chance(0.5) ? 'plaster' : 'paperwall');
@@ -84,16 +94,26 @@ export function genCorridors(rng) {
     else (kind === 'h' ? hWall : vWall).set(key, true); // re-seal
   }
 
+  const wallTexs = ['paperwall', 'paperwall', 'plaster'];
   for (const [key, on] of hWall) {
     if (!on) continue;
     const [cx, cz] = key.split(',').map(Number);
     const x0 = cellCenter(cx) - CELL / 2;
     const x1 = cellCenter(cx) + CELL / 2;
     const z = cellCenter(cz) + CELL / 2;
-    const b = new MeshBuilder('paperwall');
+    const b = new MeshBuilder(wallTexs[(cx + cz) % wallTexs.length]);
     b.box(x0, 0, z - 0.2, x1, 3, z + 0.2);
     zone.meshes.push(b.finish());
     addCollider(zone, x0, z - 0.25, x1, z + 0.25);
+    // hanging scrolls on some walls (both faces, so whichever corridor
+    // is open sees them)
+    if (rng.chance(0.35)) {
+      const sc = new MeshBuilder('glyphs');
+      const sx = cellCenter(cx);
+      sc.box(sx - 1.1, 0.7, z + 0.21, sx + 1.1, 2.5, z + 0.24);
+      sc.box(sx - 1.1, 0.7, z - 0.24, sx + 1.1, 2.5, z - 0.21);
+      zone.meshes.push(sc.finish());
+    }
   }
   for (const [key, on] of vWall) {
     if (!on) continue;
@@ -101,37 +121,64 @@ export function genCorridors(rng) {
     const z0 = cellCenter(cz) - CELL / 2;
     const z1 = cellCenter(cz) + CELL / 2;
     const x = cellCenter(cx) + CELL / 2;
-    const b = new MeshBuilder('paperwall');
+    const b = new MeshBuilder(wallTexs[(cx + cz) % wallTexs.length]);
     b.box(x - 0.2, 0, z0, x + 0.2, 3, z1);
     zone.meshes.push(b.finish());
     addCollider(zone, x - 0.25, z0, x + 0.25, z1);
   }
 
-  // doors inside openings (they are links)
+  // doors inside openings (they are links), now with proper frames
   for (const [kind, key] of doorSpots) {
     const [cx, cz] = key.split(',').map(Number);
     const door = new MeshBuilder('door');
+    const frame = new MeshBuilder('planks');
     if (kind === 'h') {
       const z = cellCenter(cz) + CELL / 2;
       const x = cellCenter(cx);
       door.quad([x - 0.9, 0, z], [x + 0.9, 0, z], [x + 0.9, 2.4, z], [x - 0.9, 2.4, z], [0, 0, 1]);
+      frame.box(x - 1.05, 0, z - 0.08, x - 0.9, 2.55, z + 0.08);
+      frame.box(x + 0.9, 0, z - 0.08, x + 1.05, 2.55, z + 0.08);
+      frame.box(x - 1.05, 2.4, z - 0.08, x + 1.05, 2.55, z + 0.08);
       zone.links.push({ x0: x - 1, z0: z - 0.9, x1: x + 1, z1: z + 0.9, target: null, label: 'a door', x, z });
     } else {
       const x = cellCenter(cx) + CELL / 2;
       const z = cellCenter(cz);
       door.quad([x, 0, z - 0.9], [x, 0, z + 0.9], [x, 2.4, z + 0.9], [x, 2.4, z - 0.9], [1, 0, 0]);
+      frame.box(x - 0.08, 0, z - 1.05, x + 0.08, 2.55, z - 0.9);
+      frame.box(x - 0.08, 0, z + 0.9, x + 0.08, 2.55, z + 1.05);
+      frame.box(x - 0.08, 2.4, z - 1.05, x + 0.08, 2.55, z + 1.05);
       zone.links.push({ x0: x - 0.9, z0: z - 1, x1: x + 0.9, z1: z + 1, target: null, label: 'a door', x, z });
     }
     zone.meshes.push(door.finish());
+    zone.meshes.push(frame.finish());
   }
 
-  // ceiling lights
+  // low tables with cushions in a few cells
+  for (let i = 0; i < 4; i++) {
+    const x = cellCenter(rng.int(CELLS));
+    const z = cellCenter(rng.int(CELLS));
+    if (x === 0 && z === 0) continue;
+    const table = new MeshBuilder('planks');
+    table.box(x - 1.1, 0.3, z - 0.7, x + 1.1, 0.44, z + 0.7);
+    zone.meshes.push(table.finish());
+    const cush = new MeshBuilder('checks');
+    for (const [czx, czz] of [[x - 2, z], [x + 2, z]]) {
+      cush.cylinder(czx, czz, 0.5, 0, 0.22, 8, { cap: true });
+      addCollider(zone, czx - 0.5, czz - 0.5, czx + 0.5, czz + 0.5);
+    }
+    zone.meshes.push(cush.finish());
+  }
+
+  // ceiling lights + wall lanterns near the corners
   for (let x = 0; x < CELLS; x += 2) {
     for (let z = 0; z < CELLS; z += 2) {
       zone.billboards.push({
         sprite: 'glow', x: cellCenter(x), y: 2.2, z: cellCenter(z), w: 1.4, h: 1.4,
       });
     }
+  }
+  for (const [wx, wz] of [[-H + 1, -H + 1], [H - 1, H - 1], [-H + 1, H - 1], [H - 1, -H + 1]]) {
+    addLantern(zone, wx, wz);
   }
 
   zone.entities.push({ type: 'walker', x: 0, z: 0, y: 0, dir: rng.range(0, Math.PI * 2) });
