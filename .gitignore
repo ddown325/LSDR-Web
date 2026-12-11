@@ -1,0 +1,13 @@
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.log
+
+# editors
+.vscode/
+.idea/
+
+# local tooling (the game itself has zero dependencies)
+node_modules/

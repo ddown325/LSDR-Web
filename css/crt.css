@@ -1,0 +1,43 @@
+/* LSDR-Web — optional CRT overlay.
+   Static scanlines + vignette only: no strobe, no flicker animation,
+   and it is disabled automatically for reduced-motion users who also
+   turn the effect off in Options. */
+
+#crt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* scanlines */
+#crt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.0) 0px,
+    rgba(0, 0, 0, 0.0) 1px,
+    rgba(0, 0, 0, 0.18) 2px,
+    rgba(0, 0, 0, 0.18) 3px
+  );
+  mix-blend-mode: multiply;
+}
+
+/* soft vignette */
+#crt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0.0) 58%,
+    rgba(0, 0, 0, 0.28) 88%,
+    rgba(0, 0, 0, 0.5) 100%
+  );
+}
+
+body.no-crt #crt {
+  display: none;
+}

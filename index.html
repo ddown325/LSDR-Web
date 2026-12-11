@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LSDR-Web — a dream emulator</title>
+<meta name="description" content="LSDR-Web — an original, unofficial browser homage to LSD: Dream Emulator. 365 days of procedurally generated dreams, rendered by a tiny PS1-style software renderer.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3Ccircle cx='8' cy='8' r='5' fill='%23e8c56b'/%3E%3Ccircle cx='8' cy='8' r='2' fill='%23000'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/crt.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="view" width="320" height="240" aria-label="dream view"></canvas>
+    <div id="crt" aria-hidden="true"></div>
+    <div id="ui"></div>
+  </div>
+</div>
+<noscript><p class="noscript">LSDR-Web needs JavaScript to dream.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
